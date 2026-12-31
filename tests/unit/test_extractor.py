@@ -1004,3 +1004,35 @@ class TestAutoCategorization:
         extractor._model = FakeModel()
         assert extractor.load_state(state_file) is True
         assert extractor.keyword_categories["safety"] is KeywordCategory.AI_SAFETY
+
+
+def test_email_domains_are_not_telegram_handles(tmp_path: Path) -> None:
+    extractor = InsightExtractor(output_dir=tmp_path)
+    found = extractor.extract_regex_entities(
+        "victim@protonmail.com a+b@example.org j***@protonmail.com x@proton-mail[.]com "
+        "@actor99. Telegram:@actor_two t.me/@actor333 联系@actor4444 _@actor55555"
+    )
+    assert found["TELEGRAM_HANDLE"] == [
+        "@actor99",
+        "@actor_two",
+        "@actor333",
+        "@actor4444",
+        "@actor55555",
+    ]
+
+
+def test_defanged_ips_and_domains_keep_their_spelling(tmp_path: Path) -> None:
+    extractor = InsightExtractor(output_dir=tmp_path)
+    found = extractor.extract_regex_entities(
+        "C2 185.220.101[.]45 and 10[.]0[.]0[.]1 at evil-domain[.]com and www[.]bad.net"
+    )
+    assert found["IP_ADDRESS"] == ["185.220.101[.]45", "10[.]0[.]0[.]1"]
+    assert found["DOMAIN"] == ["evil-domain[.]com", "www[.]bad.net"]
+
+
+@pytest.mark.parametrize(
+    "host", ["paypal.com[.]secure-login[.]ru", "paypal[.]com.secure-login.ru", "evil.com[.]ru"]
+)
+def test_defanged_longer_host_yields_no_prefix_domain(tmp_path: Path, host: str) -> None:
+    extractor = InsightExtractor(output_dir=tmp_path)
+    assert "DOMAIN" not in extractor.extract_regex_entities(host)

@@ -170,18 +170,18 @@ and order. For example, both `CVE-2026-1234` and `cve-2026-5678` are extracted.
 | Pattern Label | Matches | Example |
 |---------------|---------|---------|
 | `CVE_ID` | CVE identifiers | `CVE-2026-48710` |
-| `IP_ADDRESS` | IPv4 addresses | `192.168.1.254` |
+| `IP_ADDRESS` | IPv4 addresses, also with defanged `[.]` | `192.168.1.254` |
 | `HASH_SHA256` | 64-char hex strings | `3b4c5d6e...` |
 | `HASH_MD5` | 32-char hex strings | `d41d8cd9...` |
 | `UUID` | 8-4-4-4-12 hex UUIDs/GUIDs | `9a2f15b7-2c91-4cbb-b8a7-52def899cfce` |
 | `URL` | `http(s)://` and `ftp://` URLs, including defanged `hxxp(s)`, `[:]`, and `[.]`; trailing `.,;:!?)` is dropped | `hxxps[:]//bad[.]ru/x` |
-| `DOMAIN` | Hostnames ending in `.com .net .org .io .ai .gov .edu .onion .xyz .co`; never a prefix of a longer host (`paypal.com.evil.ru` yields nothing) | `ransom.onion` |
+| `DOMAIN` | Hostnames ending in `.com .net .org .io .ai .gov .edu .onion .xyz .co`; never a prefix of a longer host (`paypal.com.evil.ru` yields nothing); also with defanged `[.]` | `ransom.onion` |
 | `EMAIL` | Email addresses | `threat@dark.io` |
 | `BTC_WALLET` | Legacy (`1…`/`3…`) Bitcoin addresses; base58 stays case-sensitive and pure-hex strings are excluded | `1A1zP1eP5Q...` |
 | `RANSOM_AMOUNT` | Dollar amounts with optional decimals and a `k`/`M`/`B`/`bn`/`mn`/million/billion scale | `$1.5 million`, `$186` |
 | `FILE_EXTENSION` | `.exe .dll .ps1 .bat .sh .py .bin .enc .locked` | `.locked` |
 | `DARK_WEB` | `.onion` hostnames | `abc123.onion` |
-| `TELEGRAM_HANDLE` | `@handle`, 5+ word characters | `@threatactor` |
+| `TELEGRAM_HANDLE` | `@handle`, 5+ word characters; skipped when a `.tld` follows, as in an email address | `@threatactor` |
 | `PORT_NUMBER` | `port NNNN`, `Port: NNNN`, `port=NNNN`, `ports NN` — returns the number only | `4444` |
 | `TB_GB_DATA` | Data volumes in MB/GB/TB or (giga\|tera)byte(s) | `8 TB`, `8 terabytes` |
 | `YEAR` | Four-digit years 2010–2029 | `2026` |
