@@ -458,8 +458,8 @@ def test_state_roundtrip_and_bad_state(tmp_path: Path) -> None:
         restored.load_state(bad_state)
 
 
-def test_load_state_restores_runtime_settings_lazily(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_load_state_restores_runtime_settings_but_not_the_model(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     state_file = tmp_path / "state.json"
     state_file.write_text(
@@ -485,19 +485,19 @@ def test_load_state_restores_runtime_settings_lazily(
         seed_keywords=[],
         output_dir=tmp_path,
     )
-    restored._model = FakeModel()
-    restored._tokenizer = FakeTokenizer()
+    model = restored._model = FakeModel()
+    tokenizer = restored._tokenizer = FakeTokenizer()
 
     assert restored.load_state(state_file) is True
-    assert restored.model_name == "sentence-transformers/alternate-mini"
+    # A state file is untrusted input: it must not choose which model gets loaded.
+    assert restored.model_name == "sentence-transformers/original-mini"
+    assert "sentence-transformers/alternate-mini" in caplog.text
     assert restored.stem_mode is StemMode.EXACT
     assert restored.stemmer.stem_mode is StemMode.EXACT
-    assert restored._model is None
-    assert restored._tokenizer is None
+    assert restored._model is model
+    assert restored._tokenizer is tokenizer
     assert restored._keyword_embeddings is None
 
-    restored._model = FakeModel()
-    restored._tokenizer = FakeTokenizer()
     assert restored.extract_dynamic_entities("ransomware")["DYNAMIC_KEYWORD"] == ["ransomware"]
     assert restored.extract_semantic_keywords("ransomware incident response details")
 

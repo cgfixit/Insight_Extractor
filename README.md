@@ -299,7 +299,8 @@ stem mode supported enum values, the threshold a finite JSON number, and the mod
 name a nonempty string. Missing keyword collections default to empty; omitted
 settings retain their current values. Legacy `child_safety` categories map to
 `ai_safety`, and extra metadata is ignored. Valid loads remain lazy: embeddings are
-invalidated, and a changed model name also clears cached model/tokenizer objects.
+invalidated. The saved model name is informational: `load_state()` keeps the
+constructor's `model_name` and logs a warning when the file names a different one.
 The CLI reports invalid state as `error: Failed to load state ...` and exits 1.
 
 `ExtractResult` fields: `timestamp`, `input_hash`, `word_count`, `regex_entities`,
