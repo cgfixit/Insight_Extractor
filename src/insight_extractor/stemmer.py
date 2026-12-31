@@ -105,6 +105,7 @@ class DynamicKeywordStemmer:
         self._keywords: KeywordList = []
         self._compiled_master: KeywordPattern | None = None
         self._keyword_lookup: dict[str, str] | None = None
+        self._keyword_patterns: list[tuple[str, re.Pattern[str]]] | None = None
         self._last_updated: datetime | None = None
 
     # -- Representation -------------------------------------------------------
@@ -193,12 +194,7 @@ class DynamicKeywordStemmer:
         # quadratic in the bank (48.6 s of a 62.7 s run on a 19k-word input). Only
         # group(0) is ever read.
         patterns: list[str] = []
-        # At one position the first fitting alternative wins, so a keyword listed after its
-        # own prefix never matched ("music industry" came back as "music"). REGEX-mode
-        # keywords are raw alternatives whose order the caller owns.
-        if self.stem_mode is not StemMode.REGEX:
-            keywords = sorted(keywords, key=len, reverse=True)
-        for kw in keywords:
+        for kw in self._alternation_order(keywords):
             pat = self.generate_pattern(kw)
             patterns.append(f"(?:{pat})")
 
@@ -222,6 +218,15 @@ class DynamicKeywordStemmer:
             return ChunkedKeywordPattern(compiled)
         except re.error as exc:
             raise PatternCompileError(f"Failed to compile combined pattern: {exc}") from exc
+
+    def _alternation_order(self, keywords: list[str]) -> list[str]:
+        """Order in which keywords are tried at one position."""
+        # At one position the first fitting alternative wins, so a keyword listed after its
+        # own prefix never matched ("music industry" came back as "music"). REGEX-mode
+        # keywords are raw alternatives whose order the caller owns.
+        if self.stem_mode is StemMode.REGEX:
+            return keywords
+        return sorted(keywords, key=len, reverse=True)
 
     def compile_keywords_incremental(self, keywords: list[str]) -> KeywordPattern:
         """Compile *keywords*; kept for compatibility, identical to :meth:`compile_keywords`.
@@ -332,6 +337,7 @@ class DynamicKeywordStemmer:
         """Clear compiled pattern caches after keyword mutations."""
         self._compiled_master = None
         self._keyword_lookup = None
+        self._keyword_patterns = None
         self._last_updated = datetime.now(UTC)
 
     # -- Lazy compiled pattern ------------------------------------------------
@@ -376,7 +382,7 @@ class DynamicKeywordStemmer:
             seen.add(span)
 
             matched_text = match.group(0)
-            source_keyword = self._resolve_source_keyword(matched_text)
+            source_keyword = self._resolve_source_keyword(matched_text, text, match.start())
             is_stemmed = (
                 source_keyword is not None
                 and _normalize_whitespace(matched_text).lower()
@@ -408,19 +414,41 @@ class DynamicKeywordStemmer:
             self._keyword_lookup = lookup
         return self._keyword_lookup
 
-    def _resolve_source_keyword(self, matched_text: str) -> str | None:
+    def _get_keyword_patterns(self) -> list[tuple[str, re.Pattern[str]]]:
+        """Lazily compile each keyword alone, in the order the combined pattern tries them."""
+        if self._keyword_patterns is None:
+            flags = 0 if self.case_sensitive else re.IGNORECASE
+            patterns: list[tuple[str, re.Pattern[str]]] = []
+            for kw in self._alternation_order(self._keywords):
+                try:
+                    patterns.append((kw, re.compile(self.generate_pattern(kw), flags)))
+                except re.error:
+                    # A REGEX keyword may reference another keyword's group, which compiles
+                    # only in the combined pattern. Its matches go uncredited.
+                    logger.debug("Keyword %r does not compile on its own", kw)
+            self._keyword_patterns = patterns
+        return self._keyword_patterns
+
+    def _resolve_source_keyword(
+        self, matched_text: str, text: str | None = None, start: int = 0
+    ) -> str | None:
         """Map matched text back to its originating keyword.
 
-        Tries an exact case-insensitive match, then the match minus one
-        configured suffix (shortest suffix first), then substring containment
-        in either direction. Whitespace runs in *matched_text* are collapsed to
-        one space first, since multi-word keywords match across newlines, tabs
-        and repeated spaces.
+        When matching ignores case outside REGEX mode, tries an exact match and, in STEM
+        mode, the match minus one configured suffix (shortest suffix first).
+        Otherwise returns the first keyword whose own pattern produces this
+        match. Whitespace runs are collapsed to one space for the two lookups,
+        since multi-word keywords match across newlines, tabs and repeated spaces.
 
         Parameters
         ----------
         matched_text:
             The text that was matched by the regex.
+        text:
+            The text searched, so boundaries and lookarounds see their context.
+            Defaults to *matched_text*.
+        start:
+            Offset of the match in *text*.
 
         Returns
         -------
@@ -429,24 +457,30 @@ class DynamicKeywordStemmer:
         """
         matched_lower = _normalize_whitespace(matched_text).lower()
 
-        # Exact match -- O(1) via lazily-built lookup instead of a linear scan
-        lookup = self._get_keyword_lookup()
-        exact = lookup.get(matched_lower)
-        if exact is not None:
-            return exact
+        # The lookups compare lowercase text. That says nothing about which raw REGEX pattern
+        # matched, or which of "IT" and "it" did when case matters.
+        if self.stem_mode is not StemMode.REGEX and not self.case_sensitive:
+            # Exact match -- O(1) via lazily-built lookup instead of a linear scan
+            lookup = self._get_keyword_lookup()
+            exact = lookup.get(matched_lower)
+            if exact is not None:
+                return exact
 
-        # A STEM match is root + suffix. Substring search alone credited "awards" to an
-        # earlier "war" and "video games" to "game".
-        for suffix in self._suffixes_shortest_first:
-            if suffix and matched_lower.endswith(suffix):
-                stemmed = lookup.get(matched_lower[: -len(suffix)])
-                if stemmed is not None:
-                    return stemmed
+            # A STEM match is root + suffix. In other modes a suffix is not part of the
+            # pattern: stripping it credited "used" to "us" instead of "use".
+            if self.stem_mode is StemMode.STEM:
+                for suffix in self._suffixes_shortest_first:
+                    if suffix and matched_lower.endswith(suffix):
+                        stemmed = lookup.get(matched_lower[: -len(suffix)])
+                        if stemmed is not None:
+                            return stemmed
 
-        # Fuzzy fallback: reuse the ordered lowercase lookup to avoid re-lowering each keyword.
-        for kw_lower, kw in lookup.items():
-            if kw_lower in matched_lower or matched_lower in kw_lower:
-                return kw
+        haystack = matched_text if text is None else text
+        end = start + len(matched_text)
+        for keyword, pattern in self._get_keyword_patterns():
+            found = pattern.match(haystack, start)
+            if found is not None and found.end() == end:
+                return keyword
 
         return None
 

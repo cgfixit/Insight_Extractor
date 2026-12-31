@@ -26,7 +26,7 @@ Start a new change from current `origin/main` on a `codex/` branch; preserve an 
 
 1. **`DynamicKeywordStemmer` compilation & matching** (`stemmer.py`)
    - `compile_keywords` / `compile_keywords_incremental` (chunking at `max_pattern_length=50_000`, snapshot comparison).
-   - `_resolve_source_keyword` (exact lookup → ordered substring fallback; linear scan still present).
+   - `_resolve_source_keyword` (exact and STEM suffix lookups, then each keyword's own pattern in compile order; that last step is a linear scan).
    - `find_matches` + `ChunkedKeywordPattern.finditer` (multi-pattern sort + span dedup).
    - `_get_keyword_lookup` cache invalidation on every mutation.
 

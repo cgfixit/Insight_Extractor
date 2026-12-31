@@ -389,9 +389,12 @@ THREAD_SEEDS: KeywordList = [
     "behavioral economics",
 ]
 
+# A dot, or its defanged "[.]" spelling. Matches keep the spelling found in the text.
+_DOT = r"(?:\.|\[\.\])"
+
 REGEX_PATTERNS: RegexPatternDict = {
     PatternLabel.CVE_ID: r"CVE-\d{4}-\d{4,7}",
-    PatternLabel.IP_ADDRESS: r"\b(?:\d{1,3}\.){3}\d{1,3}\b",
+    PatternLabel.IP_ADDRESS: r"\b(?:\d{1,3}" + _DOT + r"){3}\d{1,3}\b",
     PatternLabel.HASH_SHA256: r"\b[0-9a-fA-F]{64}\b",
     PatternLabel.HASH_MD5: r"\b[0-9a-fA-F]{32}\b",
     PatternLabel.UUID: r"\b[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\b",
@@ -406,8 +409,9 @@ REGEX_PATTERNS: RegexPatternDict = {
     # The tail guard stops a listed TLD inside a longer host from yielding a prefix:
     # paypal.com.secure-login.ru was reported as "paypal.com".
     PatternLabel.DOMAIN: (
-        r"\b(?:[a-zA-Z0-9-]{1,63}\.){1,126}"
-        r"(?:com|net|org|io|ai|gov|edu|onion|xyz|co)\b(?![.-]?[a-zA-Z0-9])"
+        r"\b(?:[a-zA-Z0-9-]{1,63}" + _DOT + r"){1,126}"
+        r"(?:com|net|org|io|ai|gov|edu|onion|xyz|co)\b"
+        r"(?!(?:" + _DOT + r"|-)?[a-zA-Z0-9])"
     ),
     PatternLabel.EMAIL: r"\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
     # Static patterns compile with re.IGNORECASE; (?-i:...) keeps base58's 0/O/I/l
@@ -420,7 +424,11 @@ REGEX_PATTERNS: RegexPatternDict = {
     ),
     PatternLabel.FILE_EXTENSION: r"\.\b(?:exe|dll|ps1|bat|sh|py|bin|enc|locked)\b",
     PatternLabel.DARK_WEB: r"\b\w+\.onion\b",
-    PatternLabel.TELEGRAM_HANDLE: r"@[A-Za-z0-9_]{5,}",
+    # A ".tld" tail makes it an email domain, not a handle. Looking before the "@" instead lost
+    # handles glued to CJK or Cyrillic text. Possessive: backtracking would be quadratic.
+    PatternLabel.TELEGRAM_HANDLE: (
+        r"@[A-Za-z0-9_]{5,}+(?![A-Za-z0-9_-]*+" + _DOT + r"[A-Za-z]{2})"
+    ),
     # Possessive \s*+: two adjacent \s* retried every split of a whitespace run, so "port"
     # followed by 50,000 newlines took 14 s (quadratic). The next token is never whitespace.
     PatternLabel.PORT_NUMBER: r"\bports?\s*+[:=#]?\s*+(\d{2,5})\b",
