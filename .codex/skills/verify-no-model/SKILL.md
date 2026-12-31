@@ -11,7 +11,7 @@ Rules:
 
 - Run from a disposable directory, never the repository root.
 - Regex and dynamic keyword paths must not access `.model` or `.tokenizer`.
-- `load_state()` must stay model-free; when a saved model name changes it clears both cached model and tokenizer. For subsequent full-pipeline checks, inject fake `_model` and `_tokenizer` after loading state.
+- `load_state()` must stay model-free; it keeps the constructor's model name and cached model/tokenizer, and warns when the file names a different model. For subsequent full-pipeline checks, inject fake `_model` and `_tokenizer` after loading state.
 - Model-free means no model download, not no ML dependencies: importing `extractor.py` imports `sentence_transformers`.
 - Set `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` for offline verification.
 - Do not use `seed_keywords=[]` to mean “no keywords”; the implementation treats falsy input as the default seed bank.

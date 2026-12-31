@@ -1220,10 +1220,15 @@ class InsightExtractor:
             candidate.keyword_categories = state.keyword_categories
             candidate.stem_mode = state.stem_mode
             candidate.similarity_threshold = state.similarity_threshold
-            candidate.model_name = state.model_name
-            if candidate.model_name != self.model_name:
-                candidate._model = None
-                candidate._tokenizer = None
+            # The CLI loads state from the CWD, and loading a local model path can import its
+            # Python code, so only the caller picks the model.
+            if state.model_name != self.model_name:
+                logger.warning(
+                    "Ignoring model_name %r from %s; using %r",
+                    state.model_name,
+                    p,
+                    self.model_name,
+                )
             candidate._keyword_embeddings = None
             candidate._keyword_embeddings_dirty = bool(candidate.thread_keywords)
             candidate._reset_keyword_runtime()

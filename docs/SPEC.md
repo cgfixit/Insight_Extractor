@@ -28,7 +28,8 @@ integers; keywords are strings; model names are nonempty strings. A missing stat
 file returns `False`. Missing keyword collections default to empty, omitted
 settings retain current values, and unknown metadata is ignored. Legacy
 `child_safety` categories map to `ai_safety`. Successful loads invalidate embeddings
-lazily and clear model/tokenizer caches only when the model name changes. The CLI
+lazily and keep the constructor's model: a different saved model name is ignored with a
+warning, because a state file is untrusted input and must not choose what gets loaded. The CLI
 returns exit code 1 with a controlled error for invalid state.
 
 ## Project Structure

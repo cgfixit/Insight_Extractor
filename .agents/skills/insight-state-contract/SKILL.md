@@ -57,12 +57,12 @@ testing load rollback proves save_state survives interrupted writes.
 ## Lazy restoration
 
 Replace the actual model-construction boundary with a sentinel that raises if called.
-Load a valid state with a different model name: cached model and tokenizer should
-be invalidated, embeddings cleared/marked dirty as appropriate, and regex runtime
-restored without encoding or downloads. Check same-model and empty-bank cases too.
-Run regex/dynamic matching immediately after load. Only then inject fake `_model`
-and `_tokenizer` for a semantic call and verify embeddings correspond to restored
-keywords. Injecting before load is insufficient when a changed model name clears them.
+Load a valid state with a different model name: the live model name, cached model and
+tokenizer should be unchanged with a warning logged, embeddings cleared/marked dirty as
+appropriate, and regex runtime restored without encoding or downloads. Check same-model
+and empty-bank cases too.
+Run regex/dynamic matching immediately after load. Then make a semantic call with fake
+`_model` and `_tokenizer` and verify embeddings correspond to restored keywords.
 
 ## When fixing is requested
 
