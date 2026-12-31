@@ -440,6 +440,38 @@ class TestCompileKeywordsIncremental:
         assert not pattern.search("ransomware")
 
 
+@pytest.mark.parametrize(
+    ("mode", "bank", "text", "expected"),
+    [
+        (StemMode.PREFIX, ["war", "malware"], "malwarebytes", "malware"),
+        (StemMode.PREFIX, ["us", "use"], "used", "use"),
+        (StemMode.SUFFIX, ["multi-factor authentication", "actor"], "factor", "actor"),
+        (StemMode.REGEX, [r"lock\w+"], "lockbit", r"lock\w+"),
+        (StemMode.REGEX, [r"(c2|beacon)(s)?", r"apt\d+"], "APT29", r"apt\d+"),
+        (StemMode.REGEX, [r"lock(?=bit)", r"lock\w+"], "lockbit", r"lock(?=bit)"),
+    ],
+)
+def test_match_is_credited_to_the_keyword_whose_pattern_matched(
+    mode: StemMode, bank: list[str], text: str, expected: str
+) -> None:
+    stemmer = DynamicKeywordStemmer(stem_mode=mode)
+    stemmer.set_keywords(bank)
+    assert [m.keyword for m in stemmer.find_matches(text)] == [expected]
+
+
+def test_case_sensitive_match_is_credited_to_its_own_spelling() -> None:
+    stemmer = DynamicKeywordStemmer(case_sensitive=True)
+    stemmer.set_keywords(["IT", "it"])
+    assert [m.keyword for m in stemmer.find_matches("it IT")] == ["it", "IT"]
+
+
+@pytest.mark.parametrize("bank", [[r"(?P<g>lock)\d", r"(?P=g)bit"], [r"(lock)\d", r"\1bit"]])
+def test_keyword_referencing_another_keywords_group_does_not_raise(bank: list[str]) -> None:
+    stemmer = DynamicKeywordStemmer(stem_mode=StemMode.REGEX)
+    stemmer.set_keywords(bank)
+    assert stemmer.find_matches("lock1 lockbit")[0].keyword == bank[0]
+
+
 class TestResolveSourceKeywordLookup:
     """The lazily-built exact-match lookup preserves first-match priority."""
 
@@ -454,7 +486,7 @@ class TestResolveSourceKeywordLookup:
         assert stemmer._resolve_source_keyword("ransomware") is None
         assert stemmer._resolve_source_keyword("phishing") == "phishing"
 
-    def test_substring_fallback_still_works(self, stemmer: DynamicKeywordStemmer) -> None:
+    def test_plural_is_credited_to_its_root(self, stemmer: DynamicKeywordStemmer) -> None:
         stemmer.set_keywords(["Ransomware"])
         assert stemmer._resolve_source_keyword("ransomwares") == "Ransomware"
 

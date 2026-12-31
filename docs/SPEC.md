@@ -338,8 +338,9 @@ Same as the current enhanced file's `DynamicKeywordStemmer` and `KeywordPatternR
   keyword listed after its own prefix still matches (`trade deadline` vs `trade`)
 - `compile_keywords_incremental` is an alias of `compile_keywords`; the bank is always
   compiled in one go, so a grown bank matches exactly like a freshly loaded one
-- `find_matches` credits a match to its keyword by exact lookup, then the match minus one
-  configured suffix (shortest first), then substring containment
+- `find_matches` credits a match to the first keyword, in compile order, whose own pattern
+  produces it. When matching ignores case outside `REGEX` mode, two lookups run first: the
+  exact keyword, then (`STEM` mode only) the match minus one configured suffix, shortest first
 - `KeywordPatternRegistry.extract_dynamic(text)` runs only the dynamic keyword pattern
 
 ---
